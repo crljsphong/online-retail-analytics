@@ -1,0 +1,23 @@
+# Private datasets
+/data/
+*.csv
+*.xlsx
+
+# Original analytical deliverables
+*.pbix
+*.vsdx
+
+# SQL Server database and backup files
+*.mdf
+*.ldf
+*.bak
+
+# Credentials and environment files
+.env
+.env.*
+.venv/
+
+# Operating system files
+Thumbs.db
+.DS_Store
+
