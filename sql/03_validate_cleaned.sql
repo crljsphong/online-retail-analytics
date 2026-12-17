@@ -1,12 +1,4 @@
--- ============================================================
--- 03_validate_cleaned.sql
--- Purpose:
--- Validate that dbo.cleaned_online_retail was reconstructed
--- correctly after running the build and transformation scripts.
---
--- This script does not modify data.
--- It only performs validation checks.
--- ============================================================
+-- Read-only checks for the cleaned table after 02_clean_transform.sql.
 
 
 -- ------------------------------------------------------------
@@ -19,15 +11,8 @@ SELECT COUNT(*) AS cleaned_row_count
 FROM dbo.cleaned_online_retail;
 
 
--- ------------------------------------------------------------
--- 2. Validate that duplicate transaction rows were removed
---
--- Duplicate identity is based on the eight business-data
--- columns. source_sheet is excluded because identical business
--- rows may have originated from different source worksheets.
---
--- Expected duplicate_row_count: 0
--- ------------------------------------------------------------
+-- 2. Check for duplicate rows across the eight transaction fields, ignoring source_sheet.
+-- Expect zero duplicate copies.
 
 WITH dupe_rows_cte AS (
     SELECT
@@ -58,29 +43,14 @@ FROM dupe_rows_cte
 WHERE dupe_rows > 1;
 
 
--- ------------------------------------------------------------
--- 3. Validate removal of test records
---
--- TEST001 and TEST002 were identified as non-business
--- test records.
---
--- Expected test_row_count: 0
--- ------------------------------------------------------------
+-- 3. Check that no TEST-prefixed rows remain.
 
 SELECT COUNT(*) AS test_row_count
 FROM dbo.cleaned_online_retail
 WHERE stock_code LIKE 'TEST%';
 
 
--- ------------------------------------------------------------
--- 4. Validate is_return
---
--- Accepted rule:
--- Invoice numbers beginning with C are returns/cancellations.
---
--- Expected return_row_count: 19,100
--- Expected mismatch counts: 0
--- ------------------------------------------------------------
+-- 4. Check the C-prefix return flag. Expect 19,100 flagged C rows and zero mismatches.
 
 SELECT COUNT(*) AS return_row_count
 FROM dbo.cleaned_online_retail
@@ -88,7 +58,7 @@ WHERE is_return = 1
     AND invoice LIKE 'C%';
 
 
--- Return flag should never be 0 when invoice starts with C.
+-- C-prefixed invoices with the flag set to 0.
 
 SELECT COUNT(*) AS missed_return_count
 FROM dbo.cleaned_online_retail
@@ -96,7 +66,7 @@ WHERE is_return = 0
     AND invoice LIKE 'C%';
 
 
--- Return flag should never be 1 when invoice does not start with C.
+-- Non-C invoices with the flag set to 1.
 
 SELECT COUNT(*) AS incorrect_return_count
 FROM dbo.cleaned_online_retail
@@ -104,24 +74,14 @@ WHERE is_return = 1
     AND invoice NOT LIKE 'C%';
 
 
--- ------------------------------------------------------------
--- 5. Validate is_stock_adjustment
---
--- Accepted rule:
--- Negative quantity on a non-C invoice is treated as a
--- stock adjustment.
---
--- Expected stock_adjustment_row_count: 3,393
--- Expected mismatch counts: 0
--- ------------------------------------------------------------
+-- 5. Check the stock-adjustment flag. Expect 3,393 flagged rows and zero mismatches.
 
 SELECT COUNT(*) AS stock_adjustment_row_count
 FROM dbo.cleaned_online_retail
 WHERE is_stock_adjustment = 1;
 
 
--- Flagged stock adjustments should never have a non-negative
--- quantity or a C-prefixed invoice.
+-- Flagged rows that do not meet the rule.
 
 SELECT COUNT(*) AS incorrect_stock_adjustment_count
 FROM dbo.cleaned_online_retail
@@ -132,8 +92,7 @@ WHERE is_stock_adjustment = 1
     );
 
 
--- Rows meeting the stock-adjustment rule should never be
--- left unflagged.
+-- Unflagged rows with negative quantity on a non-C invoice.
 
 SELECT COUNT(*) AS missed_stock_adjustment_count
 FROM dbo.cleaned_online_retail
@@ -142,14 +101,7 @@ WHERE is_stock_adjustment = 0
     AND invoice NOT LIKE 'C%';
 
 
--- ------------------------------------------------------------
--- 6. Validate return / stock-adjustment overlap
---
--- A row should not simultaneously be classified as both
--- a return and a stock adjustment.
---
--- Expected overlap_row_count: 0
--- ------------------------------------------------------------
+-- 6. Check for rows flagged as both returns and stock adjustments. Expect zero.
 
 SELECT COUNT(*) AS overlap_row_count
 FROM dbo.cleaned_online_retail
@@ -181,25 +133,15 @@ GROUP BY line_item_type
 ORDER BY line_item_type;
 
 
--- No rows should remain unclassified.
---
--- Expected unclassified_row_count: 0
+-- Expect zero unclassified rows.
 
 SELECT COUNT(*) AS unclassified_row_count
 FROM dbo.cleaned_online_retail
 WHERE line_item_type IS NULL;
 
 
--- ------------------------------------------------------------
--- 8. Validate intentionally retained NULL values
---
--- These NULL values were investigated and intentionally retained
--- rather than removed or imputed.
---
--- Expected:
--- NULL description = 4,274
--- NULL customer_id = 235,150
--- ------------------------------------------------------------
+-- 8. Check the NULL values kept during cleaning.
+-- Expect 4,274 missing descriptions and 235,150 missing customer IDs.
 
 SELECT COUNT(*) AS null_description_count
 FROM dbo.cleaned_online_retail
@@ -211,17 +153,9 @@ FROM dbo.cleaned_online_retail
 WHERE customer_id IS NULL;
 
 
--- ------------------------------------------------------------
--- 9. Validate staging-to-cleaned row reconciliation
---
--- Expected:
---
--- staging rows              = 1,067,371
--- duplicate rows removed    =    34,335
--- test rows removed         =        17
--- total rows removed        =    34,352
--- cleaned rows              = 1,033,019
--- ------------------------------------------------------------
+-- 9. Reconcile staging to cleaned.
+-- Expect 1,067,371 staged rows minus 34,335 duplicate copies and 17 test rows,
+-- leaving 1,033,019 cleaned rows.
 
 SELECT COUNT(*) AS staging_row_count
 FROM dbo.staging_online_retail;

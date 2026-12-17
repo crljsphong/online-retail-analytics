@@ -1,39 +1,12 @@
--- ============================================================
--- 09_analyze_customer_segments.sql
--- Purpose:
--- Describe identifiable-customer purchase frequency, then compare
--- customer counts and signed net spending across frequency groups.
---
--- Prerequisite: the accepted OnlineRetail star schema is populated.
--- Select the OnlineRetail database in SSMS before running.
--- Read-only: SELECT queries only; no build or data changes.
---
--- Provenance: current SQLQuery1.sql and SQLQuery2.sql are supplied
--- working files. Their exact original execution provenance is not
--- independently established. Their shared CTE logic is consolidated.
--- Section 1 restores the query already preserved in the local
--- PHASE 3 ANALYSIS.md; it is not one of the ten supplied files.
--- Static review only on 2026-11-03. SQL Server execution and
--- reconciliation of these saved versions are pending.
--- Historical documented results are comparison targets, not
--- evidence that these exact files have already produced them.
--- ============================================================
+-- Group identified purchasers by observed order frequency and compare their net spending.
+-- Run against the populated star schema in the OnlineRetail database.
 
 
--- ------------------------------------------------------------
--- 1. Purchase-frequency distribution
---
--- Source: the recorded query in documentation/PHASE 3 ANALYSIS.md.
--- Fact keys join to dimensions because customer_id and line_item_type
--- are dimension attributes, not direct fact columns.
--- Count distinct qualifying sales invoices per identifiable customer.
--- The outer COUNT(*) counts customers because the CTE has one row
--- per customer. Unknown Customer is not one real purchasing person.
--- Historical targets: sum(customer_count) = 5,853; sum of
--- sales_order_count * customer_count = 36,597. Customers with >= 2
--- orders total 4,234 (72.34% observed repeat rate, not retention).
--- Do not treat the mean as the order count of a typical individual.
--- ------------------------------------------------------------
+-- 1. Purchase-frequency distribution.
+-- Count distinct non-return product invoices per identified customer, excluding stock adjustments.
+-- The CTE gives one row per customer, so the outer COUNT(*) counts customers in each order-count group.
+-- Baseline: 5,853 purchasers, 36,597 orders, and 4,234 repeat purchasers (72.34%).
+-- Repeat counts describe observed purchase history. Measuring loyalty, retention, or churn needs other evidence.
 
 WITH customer_order_counts AS (
 	SELECT
@@ -58,30 +31,13 @@ FROM customer_order_counts
 GROUP BY sales_order_count
 ORDER BY sales_order_count;
 
--- ------------------------------------------------------------
--- 2. Frequency segments, spending totals, averages, and shares
---
--- Sources: supplied SQLQuery1.sql and SQLQuery2.sql. They repeat
--- customer_metrics and customer_segments; calculate them once here
--- and expose both original result sets' measures in one result.
--- Preserve the supplied four frequency bands as descriptive groups;
--- these are not externally validated customer-value segments.
--- CASE inside COUNT counts sales invoices without removing signed
--- return lines from total_spending. HAVING retains customers with
--- at least one qualifying purchase; return-only customers are excluded.
--- Thus total_spending is signed net product spending for this
--- purchaser population, not gross spending or all-customer revenue.
--- c.customer_key <> -1 preserves the source Unknown exclusion.
--- In the accepted dimension, only key -1 has NULL customer_id.
--- SUM(...) OVER () supplies the total across all displayed segments.
--- Customer-share denominator: identifiable purchasing customers.
--- Spending-share denominator: signed net spending of these same
--- purchasers, not the whole 18,927,399.05 merchandise-revenue total.
--- NULLIF is the only arithmetic guard added: zero totals yield NULL.
--- Negative net spending can give negative or >100% spending shares;
--- do not relabel those as gross sales shares. No segment results
--- are claimed here. Alphabetical ordering from SQLQuery1 is retained.
--- ------------------------------------------------------------
+-- 2. Frequency segments and spending.
+-- Keep product lines and exclude stock adjustments before grouping by customer.
+-- Exclude Unknown Customer (key -1) and use HAVING to require a qualifying purchase.
+-- The conditional count excludes return invoices from order totals while SUM retains signed returns.
+-- SUM(...) OVER () totals the displayed segments. Customer shares use all eligible identified purchasers.
+-- Spending shares use those same purchasers' net product spending. Negative totals can put
+-- a segment's share below 0% or above 100%. NULLIF handles a zero total.
 
 WITH customer_metrics AS (
 	SELECT

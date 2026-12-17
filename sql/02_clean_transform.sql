@@ -1,24 +1,10 @@
--- ============================================================
--- 02_clean_transform.sql
--- Purpose:
--- Clean and enrich dbo.cleaned_online_retail after the base
--- table has been created and populated from staging.
--- ============================================================
+-- Clean and classify the rows loaded by 01_build_cleaned_base.sql.
+-- Run once on the freshly loaded table. This script deletes rows and adds columns.
+-- Check the result with 03_validate_cleaned.sql.
 
 
--- ------------------------------------------------------------
--- 1. Remove duplicate transaction rows
---
--- Duplicate definition:
--- Rows are considered duplicates when the eight business-data
--- columns are identical.
---
--- source_sheet is excluded from PARTITION BY because the same
--- transaction can appear across the two source worksheets.
---
--- ORDER BY source_sheet provides a consistent preference when
--- identical rows exist across source worksheets.
--- ------------------------------------------------------------
+-- 1. Remove exact duplicates across the eight transaction fields.
+-- Exclude source_sheet because the worksheets overlap. Keep the first copy by source_sheet.
 
 WITH dedup_rows_cte AS (
     SELECT
@@ -48,26 +34,13 @@ DELETE FROM dedup_rows_cte
 WHERE dupe_rows > 1;
 
 
--- ------------------------------------------------------------
--- 2. Remove test transactions
---
--- TEST001 and TEST002 are non-business test records.
--- The validated rule removes all stock codes beginning with TEST.
--- Expected rows removed: 17
--- ------------------------------------------------------------
+-- 2. Remove TEST-prefixed stock codes. Expect 17 test rows (TEST001 and TEST002).
 
 DELETE FROM dbo.cleaned_online_retail
 WHERE stock_code LIKE 'TEST%';
 
 
--- ------------------------------------------------------------
--- 3. Add and populate return indicator
---
--- Return/cancellation transactions are identified by invoice
--- numbers beginning with C.
---
--- Validated return rows: 19,100
--- ------------------------------------------------------------
+-- 3. Flag invoices starting with C as returns or cancellations. Expect 19,100 rows.
 
 ALTER TABLE dbo.cleaned_online_retail
 ADD is_return BIT NULL;
@@ -80,14 +53,7 @@ SET is_return =
     END;
 
 
--- ------------------------------------------------------------
--- 4. Add and populate stock-adjustment indicator
---
--- Negative-quantity rows that are not cancellation invoices
--- are treated as stock adjustments.
---
--- Validated stock-adjustment rows: 3,393
--- ------------------------------------------------------------
+-- 4. Flag negative quantities on non-C invoices as stock adjustments. Expect 3,393 rows.
 
 ALTER TABLE dbo.cleaned_online_retail
 ADD is_stock_adjustment BIT NULL;
@@ -100,17 +66,7 @@ SET is_stock_adjustment =
     END;
 
 
--- ------------------------------------------------------------
--- 5. Add and populate line-item classification
---
--- Every cleaned invoice line is classified into one of:
--- product, shipping, adjustment, discount, fee, sample,
--- or gift_voucher.
---
--- ELSE NULL is retained intentionally so unexpected stock codes
--- remain visible during validation rather than being incorrectly
--- classified as products.
--- ------------------------------------------------------------
+-- 5. Classify invoice lines by stock code. Leave unmatched codes NULL for review.
 
 ALTER TABLE dbo.cleaned_online_retail
 ADD line_item_type VARCHAR(20) NULL;
@@ -129,14 +85,8 @@ SET line_item_type =
     END;
 
 
--- ------------------------------------------------------------
--- 6. Correct the known Bank Charges leading space
---
--- The accepted dataset contained six rows with this description.
--- Apply the correction after deduplication so the original
--- duplicate rule still compares the source descriptions.
--- Other descriptions, including NULLs, are left unchanged.
--- ------------------------------------------------------------
+-- 6. Fix the leading space in six Bank Charges descriptions after deduplication.
+-- This lets duplicate detection use the original descriptions. Other descriptions stay as loaded.
 
 UPDATE dbo.cleaned_online_retail
 SET description = 'Bank Charges'

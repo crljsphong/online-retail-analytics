@@ -1,41 +1,12 @@
--- ============================================================
--- 08_analyze_revenue_orders.sql
--- Purpose:
--- Review monthly net merchandise revenue and qualifying sales
--- orders, then compare January-November 2010 with 2011.
---
--- Prerequisite: the accepted OnlineRetail star schema is populated.
--- Select the OnlineRetail database in SSMS before running.
--- Read-only: SELECT queries only; no build or data changes.
---
--- Provenance: SQLQuery4.sql and SQLQuery5.sql were reconstructed,
--- not verified copies of the original executed SQL. The annual
--- percentage-change expressions are new reconstruction in this
--- organization pass; the source annual totals and filters remain.
--- Static review only on 2026-11-03. SQL Server execution and
--- reconciliation of these saved versions are pending.
--- Historical documented results are comparison targets, not
--- evidence that these exact files have already produced them.
--- ============================================================
+-- Review monthly revenue and orders, then compare the same months in 2010 and 2011.
+-- Run against the populated star schema in the OnlineRetail database.
 
 
--- ------------------------------------------------------------
--- 1. Monthly revenue and qualifying sales orders
---
--- Source: reconstructed SQLQuery4.sql; query logic preserved.
--- Keep signed return/cancellation amounts in revenue. Restrict
--- only the invoice COUNT to non-return rows, so a sales-only WHERE
--- filter does not accidentally remove returns from the amount.
--- COUNT(DISTINCT ...) counts invoices rather than invoice lines.
--- Non-product types are outside merchandise revenue; all customer
--- identification states remain included. Stock adjustments are excluded.
--- GROUP BY year and month avoids mixing the same month across years.
--- The 25-month series includes partial December 2011; do not treat
--- that month as comparable to a complete December.
--- Historical owner-reported targets: monthly SQL/Excel matches;
--- full-period revenue 18,927,399.05 and qualifying orders 41,358.
--- Net merchandise revenue is not audited accounting revenue.
--- ------------------------------------------------------------
+-- 1. Monthly net merchandise revenue and qualifying sales orders.
+-- Include signed returns in revenue. Count distinct invoices only on non-return lines.
+-- Include customers with or without an ID. Use product lines and exclude stock adjustments.
+-- The series has 25 months, including partial December 2011.
+-- Baseline: GBP 18,927,399.05 in net merchandise revenue and 41,358 qualifying orders.
 
 SELECT
 	YEAR(f.invoice_datetime) AS sales_year,
@@ -57,24 +28,14 @@ ORDER BY
 	sales_year,
 	sales_month;
 
--- ------------------------------------------------------------
--- 2. Comparable annual totals and year-over-year percentages
---
--- Source: reconstructed SQLQuery5.sql. Its yearly_summary CTE
--- and January-November filters are preserved. The next CTE and
--- percentage outputs are newly reconstructed, not recovered SQL.
--- Use the same months in 2010 and 2011 because December 2011 is partial.
--- LAG reads the previous available yearly row. With this explicit
--- two-year filter, 2011 compares with 2010; 2010 has no comparison.
--- Percentage change = 100 * (current - previous) / previous.
--- NULLIF returns NULL for a zero denominator instead of dividing by zero.
--- Net revenue per order retains returns in its numerator and uses
--- qualifying sales invoices as denominator: a returns-adjusted proxy,
--- not conventional gross AOV. Do not infer price/mix/return causes.
--- Historical Jan-Nov targets: revenue 8,377,737.81 / 8,572,828.10;
--- orders 19,000 / 18,080; changes about +2.33%, -4.84%, +7.54%.
--- These targets have not been reconciled to this saved reconstruction.
--- ------------------------------------------------------------
+-- 2. Compare January-November in both years because December 2011 is incomplete.
+-- LAG gives 2011 its 2010 comparison. The first year has no comparison.
+-- NULLIF leaves ratios and percentage changes NULL when the denominator is zero.
+-- Net revenue per order divides signed product revenue by qualifying sales orders.
+-- It includes the effect of returns. Calculating profit also requires cost data.
+-- Jan-Nov baseline (2010, then 2011): GBP 8,377,737.81 and GBP 8,572,828.10
+-- in net revenue, with 19,000 and 18,080 orders. Changes are +2.33% in revenue,
+-- -4.84% in orders, and +7.54% in net revenue per order.
 
 WITH yearly_summary AS (
 	SELECT

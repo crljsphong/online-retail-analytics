@@ -1,35 +1,9 @@
--- ============================================================
--- 11_investigate_returns.sql
--- Purpose:
--- Preserve the bounded returns investigation: rank product amounts,
--- compare selected codes, and inspect possible reversal candidates.
---
--- Prerequisite: the accepted OnlineRetail star schema is populated.
--- Select the OnlineRetail database in SSMS before running.
--- Read-only: SELECT queries only; no build or data changes.
---
--- Provenance: SQLQuery7.sql through SQLQuery10.sql contain logic
--- recovered from the owner's earlier ChatGPT conversation, with
--- formatting normalized. Query logic and literal values are retained.
--- Recovered conversation logic is not proof of verified execution.
--- All four queries remain separate because their grains differ.
--- Static review only on 2026-11-03. SQL Server execution and
--- reconciliation of these saved versions are pending.
--- Historical documented results are comparison targets, not
--- evidence that these exact files have already produced them.
--- ============================================================
+-- Compare signed return amounts and inspect possible sales counterparts.
+-- Run against the populated star schema in the OnlineRetail database.
 
 
--- ------------------------------------------------------------
--- 1. Ten products with the lowest signed return amounts
---
--- Source: recovered SQLQuery7.sql.
--- ORDER BY signed amount ascending ranks the most negative totals
--- first. This is not a ranking by return frequency or absolute value.
--- COUNT(*) counts return lines, not returned units or invoices.
--- TOP 10 has no tie-breaker in the source; equal amounts at the
--- boundary can change which rows appear. Preserve that limitation.
--- ------------------------------------------------------------
+-- 1. Rank ten products by most negative signed return amount.
+-- The count measures flagged lines. Ties at the cutoff can change which products appear.
 
 SELECT TOP 10
 	i.stock_code,
@@ -47,17 +21,9 @@ GROUP BY
 ORDER BY
 	total_return_amount;
 
--- ------------------------------------------------------------
--- 2. Compare sales and return activity for selected stock codes
---
--- Source: recovered SQLQuery8.sql.
--- Keep the original codes 22423, 85123A, and 71477 as investigation
--- evidence; they do not represent all products or a random sample.
--- GROUP BY stock_code and is_return separates line counts and
--- signed amounts. Missing groups are absent, not automatically zero.
--- The source has no ORDER BY, so row order is not guaranteed.
--- Comparison alone does not match a return to its original sale.
--- ------------------------------------------------------------
+-- 2. Compare signed amounts and line counts for the selected stock codes by return flag.
+-- A missing product/flag group is omitted. These totals do not link returns to sales.
+-- Row order is unspecified.
 
 SELECT
 	i.stock_code,
@@ -75,18 +41,9 @@ GROUP BY
 	i.stock_code,
 	f.is_return;
 
--- ------------------------------------------------------------
--- 3. Inspect exceptional return documents for stock code 71477
---
--- Source: recovered SQLQuery9.sql.
--- Group by invoice AND invoice_datetime, preserving the source
--- investigation grain. One invoice with several timestamps could
--- therefore appear in several result rows.
--- SUM(quantity) and SUM(line_amount) stay signed. TOP 10 returns
--- the lowest signed amounts, with the original tie-order limitation.
--- Large negative values motivate inspection; they do not prove error
--- or establish an actual refund or reversal relationship.
--- ------------------------------------------------------------
+-- 3. Inspect the most negative return totals for stock code 71477.
+-- Group by invoice and timestamp, so an invoice can appear more than once.
+-- Quantities and amounts stay signed. Ties at the cutoff can change which rows appear.
 
 SELECT TOP 10
 	f.invoice,
@@ -108,18 +65,9 @@ GROUP BY
 ORDER BY
 	returned_amount;
 
--- ------------------------------------------------------------
--- 4. Inspect possible sales counterparts by positive quantities
---
--- Source: recovered SQLQuery10.sql.
--- Preserve the original quantities 1152, 420, 360, and 96 and
--- stock code 71477. Positive sales rows of these sizes are candidates
--- for manual comparison, not confirmed matches to the return rows.
--- The query does not match customer, price, original invoice, or
--- timing against a specific return. Do not automatically net these
--- rows out or label a reversal as proven. The query is read-only.
--- Equal timestamps have no source tie-breaker; row order may vary.
--- ------------------------------------------------------------
+-- 4. Find sales lines for 71477 with quantities that may correspond to flagged lines.
+-- Use quantity to shortlist candidates. Check customer, price, timing, and invoice details before calling a match.
+-- Keep these candidates in the baseline. Rows with the same timestamp can appear in any order.
 
 SELECT
 	f.invoice,

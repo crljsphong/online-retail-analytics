@@ -1,20 +1,9 @@
--- ============================================================
--- 01_build_cleaned_base.sql
--- Purpose:
--- Create the cleaned table structure and populate it from
--- dbo.staging_online_retail before any cleaning transformations
--- are applied.
--- ============================================================
+-- Copy staging into the cleaned table with snake_case column names.
+-- Run 00_load_staging.sql first. Create and load this table on a fresh build.
+-- Run 02_clean_transform.sql after confirming the starting row count.
 
 
--- ------------------------------------------------------------
--- 1. Create cleaned base table
---
--- The base table initially contains the same nine core fields
--- as the staging table, but uses standardized snake_case names.
---
--- NULL is written explicitly to make the intended schema clear.
--- ------------------------------------------------------------
+-- 1. Create the cleaned table with the nine staging fields.
 
 CREATE TABLE dbo.cleaned_online_retail (
     invoice VARCHAR(20) NULL,
@@ -29,15 +18,7 @@ CREATE TABLE dbo.cleaned_online_retail (
 );
 
 
--- ------------------------------------------------------------
--- 2. Populate cleaned base table from staging
---
--- The staging columns are mapped explicitly to the standardized
--- cleaned-table column names.
---
--- No deduplication or other cleaning is applied at this stage.
--- Expected initial row count: 1,067,371
--- ------------------------------------------------------------
+-- 2. Copy all staging rows before cleaning. Expect 1,067,371 rows.
 
 INSERT INTO dbo.cleaned_online_retail (
     invoice,

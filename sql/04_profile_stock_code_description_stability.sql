@@ -1,37 +1,9 @@
--- ============================================================
--- 04_profile_stock_code_description_stability.sql
--- Purpose:
--- Investigate whether NULL descriptions in
--- dbo.cleaned_online_retail can be safely backfilled using
--- other rows with the same stock_code.
---
--- Investigation approach:
--- 1. Identify stock codes that contain at least one NULL
---    description.
--- 2. Count how many known descriptions exist for each affected
---    stock code.
--- 3. Examine the distribution of description stability.
--- 4. Classify affected stock codes as:
---       - No Known Description
---       - Stable Candidate
---       - Ambiguous
--- 5. Count NULL-description rows within those categories.
--- 6. Inspect ambiguous and stable candidates manually before
---    deciding whether backfilling is safe.
---
--- Final project decision:
--- Retain NULL descriptions rather than backfill by stock_code.
--- ============================================================
+-- Profile missing descriptions using other rows with the same stock code.
+-- Read-only. Run after cleaning.
 
 
--- ------------------------------------------------------------
--- 1. Count known descriptions for each stock code that has at
---    least one NULL description
---
--- COUNT(DISTINCT description) ignores NULL values, so this
--- measures how many known non-NULL descriptions are available
--- elsewhere for each affected stock code.
--- ------------------------------------------------------------
+-- 1. Count known descriptions for each stock code with a missing description.
+-- COUNT(DISTINCT description) ignores NULLs.
 
 WITH stock_code_null_description AS (
     SELECT DISTINCT
@@ -60,18 +32,7 @@ ORDER BY
     stock_code;
 
 
--- ------------------------------------------------------------
--- 2. Show the distribution of known-description counts
---
--- This answers:
--- How many affected stock codes have zero, one, two, three,
--- or more known descriptions?
---
--- Interpretation:
--- 0 = no description is available for backfill
--- 1 = possible stable candidate
--- >1 = potentially ambiguous
--- ------------------------------------------------------------
+-- 2. Group affected stock codes by how many known descriptions they have.
 
 WITH stock_code_null_description AS (
     SELECT DISTINCT
@@ -101,13 +62,7 @@ ORDER BY
     distinct_description_count;
 
 
--- ------------------------------------------------------------
--- 3. Identify ambiguous stock codes
---
--- These stock codes have more than one known description.
--- They should not be automatically backfilled without further
--- investigation.
--- ------------------------------------------------------------
+-- 3. List stock codes with more than one known description.
 
 WITH stock_code_null_description AS (
     SELECT DISTINCT
@@ -137,20 +92,8 @@ ORDER BY
     stock_code;
 
 
--- ------------------------------------------------------------
--- 4. Classify affected stock codes by description stability
---
--- No Known Description:
---     No non-NULL description exists for the stock code.
---
--- Stable Candidate:
---     Exactly one known description exists.
---     This makes the code a possible backfill candidate, but
---     does not prove that the known description is reliable.
---
--- Ambiguous:
---     More than one known description exists.
--- ------------------------------------------------------------
+-- 4. Classify affected codes by distinct known descriptions.
+-- Zero means No Known Description, one means Stable Candidate, and two or more means Ambiguous.
 
 WITH stock_code_null_description AS (
     SELECT DISTINCT
@@ -193,15 +136,7 @@ ORDER BY
     distinct_null_description_category;
 
 
--- ------------------------------------------------------------
--- 5. Count NULL-description rows by stability category
---
--- Unlike the previous query, which counts stock codes, this
--- counts the actual transaction rows whose description is NULL.
---
--- This shows how much of the missing-description problem falls
--- into each stability category.
--- ------------------------------------------------------------
+-- 5. Count invoice lines with NULL descriptions by category. Section 4 counts stock codes.
 
 WITH stock_code_null_description AS (
     SELECT DISTINCT
@@ -247,17 +182,8 @@ ORDER BY
     d.distinct_null_description_category;
 
 
--- ------------------------------------------------------------
--- 6. Inspect known descriptions for Stable Candidates
---
--- A stock code having exactly one known description does not
--- automatically mean that the description is suitable for
--- backfilling.
---
--- This query exposes the actual known description so it can be
--- reviewed for product names, administrative notes, error text,
--- or other operational values.
--- ------------------------------------------------------------
+-- 6. Inspect the sole known description for Stable Candidates.
+-- A single description can still be an administrative note or error message.
 
 WITH stock_code_null_description AS (
     SELECT DISTINCT
@@ -303,16 +229,8 @@ ORDER BY
     c.stock_code;
 
 
--- ------------------------------------------------------------
--- 7. Inspect descriptions for Ambiguous stock codes
---
--- This exposes the competing descriptions associated with
--- stock codes that have more than one known description.
---
--- Manual inspection helps determine whether differences are
--- caused by formatting, administrative/error notes, or genuine
--- differences in the underlying item description.
--- ------------------------------------------------------------
+-- 7. Compare descriptions for Ambiguous codes for formatting differences,
+-- operational text, or genuinely different descriptions.
 
 WITH stock_code_null_description AS (
     SELECT DISTINCT
@@ -359,15 +277,7 @@ ORDER BY
     c.description;
 
 
--- ------------------------------------------------------------
--- 8. Example targeted manual investigation
---
--- These queries were used during exploration to inspect one
--- stock code and one related invoice in more detail.
---
--- They are retained as examples of the row-level investigation
--- method rather than as general profiling logic.
--- ------------------------------------------------------------
+-- 8. Inspect one stock code and a related invoice at line level.
 
 SELECT DISTINCT
     invoice,
@@ -393,20 +303,4 @@ FROM dbo.cleaned_online_retail
 WHERE invoice = '560986';
 
 
--- ============================================================
--- Investigation conclusion
---
--- The profiling showed that stock-code-based description
--- backfilling is not sufficiently reliable:
---
--- - Some affected stock codes have no known description.
--- - Some have multiple known descriptions.
--- - Even stock codes with only one known description can
---   contain operational or administrative text rather than a
---   trustworthy product description.
---
--- Accepted treatment:
--- Leave NULL descriptions unchanged and handle them explicitly
--- in downstream analysis where description-level reporting is
--- required.
--- ============================================================
+-- Leave missing descriptions as NULL. Stock code alone cannot establish a reliable description.

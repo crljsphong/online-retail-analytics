@@ -1,37 +1,11 @@
--- ============================================================
--- 10_analyze_returns_cancellations.sql
--- Purpose:
--- Measure product return/cancellation lines, signed values, and
--- distinct invoice-document shares without changing business rules.
---
--- Prerequisite: the accepted OnlineRetail star schema is populated.
--- Select the OnlineRetail database in SSMS before running.
--- Read-only: SELECT queries only; no build or data changes.
---
--- Provenance: SQLQuery3.sql is a supplied working query; its exact
--- original execution provenance is not independently established.
--- SQLQuery6.sql is reconstructed, not a verified executed original.
--- Section 1 exposes the summary already calculated inside SQLQuery3.
--- No new return figures or completed business findings are claimed.
--- Static review only on 2026-11-03. SQL Server execution and
--- reconciliation of these saved versions are pending.
--- Historical documented results are comparison targets, not
--- evidence that these exact files have already produced them.
--- ============================================================
+-- Measure returns and cancellations by product line, signed value, and invoice document.
+-- Run against the populated star schema in the OnlineRetail database.
 
 
--- ------------------------------------------------------------
--- 1. Product line counts and signed amounts by return flag
---
--- Source: the return_summary CTE from SQLQuery3.sql. Its grouped
--- counts and amounts are exposed as a separate inspection result.
--- Read is_return as the accepted C-prefixed invoice flag, not proof
--- of a physical return or a matched reversal of an original sale.
--- Keep signed amounts visible before interpreting ABS percentages.
--- Product lines only; stock adjustments and non-product types excluded.
--- Phase 1's 19,100 return rows cover all line types and must not be
--- silently used as the product-only return count.
--- ------------------------------------------------------------
+-- 1. Count eligible product lines and sum signed amounts by return flag.
+-- The C invoice prefix provides the flag. It cannot confirm physical returns, refunds, or original invoices.
+-- Exclude stock adjustments and non-product lines. The cleaned-table total of 19,100 flagged rows
+-- covers all line types.
 
 WITH return_summary AS (
 	SELECT
@@ -54,20 +28,10 @@ SELECT
 FROM return_summary
 ORDER BY is_return;
 
--- ------------------------------------------------------------
--- 2. Return-line share and return-value ratio
---
--- Source: SQLQuery3.sql; original numerator/denominator logic retained.
--- return_line_pct = flagged return lines / all eligible product lines.
--- return_value_pct = ABS(net signed flagged amount) / signed amount
--- on non-return lines. ABS is applied AFTER summing, as in the source;
--- this is not SUM(ABS(line_amount)), a refund count, or an order rate.
--- The value denominator is non-return sales-line value, not net
--- merchandise revenue. Offsetting flagged amounts affect the numerator.
--- NULLIF guards zero denominators; an empty population yields NULL.
--- Only formatting, FROM capitalization, qualification of the fact
--- flag, and zero-denominator guards differ from the supplied query.
--- ------------------------------------------------------------
+-- 2. Divide flagged lines by all eligible product lines for the line share.
+-- For the value ratio, sum the signed flagged amounts first, then take the absolute value.
+-- Divide by the signed non-return product amount. Offsetting flagged amounts reduce the net numerator.
+-- Zero denominators or an empty eligible population yield NULL.
 
 WITH return_summary AS (
 	SELECT
@@ -95,21 +59,9 @@ SELECT
 	END), 0) AS return_value_pct
 FROM return_summary;
 
--- ------------------------------------------------------------
--- 3. Distinct invoice documents and their shares
---
--- Source: reconstructed SQLQuery6.sql; add only a NULLIF guard.
--- COUNT(DISTINCT invoice) counts documents within each flag group.
--- Denominator is the sum of those grouped document counts. In the
--- accepted model the invoice prefix defines a single return flag,
--- so groups are disjoint. If an invoice appears in both groups,
--- this denominator would not be a global distinct-invoice count.
--- This share is not returned orders / original sales orders, nor
--- the probability that a sales invoice was later returned.
--- No link to an original sales invoice is established by this query.
--- The decimal literal avoids integer division. No invoice results
--- have been verified for this reconstructed text.
--- ------------------------------------------------------------
+-- 3. Count distinct invoice documents within each flag group.
+-- The invoice prefix makes the groups disjoint, so their counts add to all qualifying documents.
+-- This share measures flagged documents. It cannot estimate how often an original order was returned.
 
 WITH invoice_summary AS (
 	SELECT

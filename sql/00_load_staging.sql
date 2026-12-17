@@ -1,24 +1,17 @@
-﻿-- ============================================================
--- 00_load_staging.sql
--- Purpose:
--- Load both worksheet exports and retain their source labels for
--- 01_build_cleaned_base.sql. The worksheet date ranges overlap.
--- This reconstructs the owner's load. Historical settings are unknown.
+﻿-- Load the two worksheet exports for 01_build_cleaned_base.sql.
+-- Their date ranges overlap. SourceSheet keeps track of each row's worksheet.
 --
--- In SSMS select a fresh, empty disposable database and confirm
--- both tables are absent. Run DBCC USEROPTIONS separately to check
--- dateformat mdy (the tested session used us_english).
--- Use SQL Server 2017+ on Windows and a VARCHAR collation that can
--- store the source characters, including the pound sign.
--- Replace both <CSV_FOLDER> placeholders with an absolute folder
--- readable by SQL Server. Table management and bulk load permissions
--- are required. The eight CSV fields map by position; Customer ID
--- maps to CustomerID. SourceSheet is added during each transfer.
+-- Use a fresh disposable database in SSMS. Confirm both tables are absent.
+-- Use SQL Server 2017+ on Windows and a VARCHAR collation that can store the pound sign.
+-- Check dateformat mdy with DBCC USEROPTIONS before importing.
+-- Replace both <CSV_FOLDER> placeholders with an absolute folder SQL Server can read.
+-- Use UTF-8 CSVs with headers and the eight fields in table-column order.
+-- Table management and bulk load permissions are required.
+-- The CSV's Customer ID field loads into CustomerID by position.
 --
--- Highlight and execute one statement at a time. Inspect each check
--- before continuing. Stop on an error or unexpected result. Earlier
--- steps can persist; inspect partial progress before any retry.
--- ============================================================
+-- Run one statement at a time and check each result before continuing.
+-- Stop on an error or an unexpected result. Check which steps already ran before retrying.
+-- The combined script, including the final DROP, has only had a static review.
 
 
 -- ------------------------------------------------------------

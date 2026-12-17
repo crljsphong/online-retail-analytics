@@ -1,26 +1,9 @@
--- ============================================================
--- 07_validate_star_schema.sql
--- Purpose:
--- Record the simple checks used to review the Phase 2 star schema.
--- Run after the four dimensions, fact table, and foreign keys exist.
--- This file contains SELECT queries only; it does not change data.
---
--- Provenance: Results in comments were recorded from the owner's
--- earlier SQL Server work, not from this journal rewrite. The exact
--- original text of every validation query is unavailable, so these
--- are readable equivalents of the documented checks. Running this
--- file now will produce new results that should be compared with
--- those historical values.
--- ============================================================
+-- Read-only checks for the populated star schema. Run after adding the foreign keys.
 
 
--- ------------------------------------------------------------
--- A. Row counts
---
--- Recorded dimension results: 739 dates, 5,941 customers,
--- 5,129 items, and 43 countries. The date range was
--- 2009-12-01 through 2011-12-09.
--- ------------------------------------------------------------
+-- A. Check row counts.
+-- Expect 739 dates (2009-12-01 through 2011-12-09), 5,941 customers,
+-- 5,129 items, and 43 countries.
 
 SELECT COUNT(*) AS date_rows, MIN(full_date) AS first_date,
        MAX(full_date) AS last_date
@@ -35,8 +18,8 @@ FROM dbo.dim_item;
 SELECT COUNT(*) AS country_rows
 FROM dbo.dim_country;
 
--- Recorded result: 1,033,019 rows in both the cleaned source
--- and fact table. This checks row counts, not row-by-row identity.
+-- Expect 1,033,019 rows in both the cleaned source and the fact table.
+-- Matching counts can still hide differences between individual rows.
 
 SELECT COUNT(*) AS cleaned_source_rows
 FROM dbo.cleaned_online_retail;
@@ -45,13 +28,8 @@ SELECT COUNT(*) AS fact_rows
 FROM dbo.fact_invoice_line;
 
 
--- ------------------------------------------------------------
--- B. NULL values, dimension uniqueness, and Unknown Customer
---
--- COUNT(*) counts rows, including rows with NULL values. A
--- WHERE ... IS NULL condition finds the missing values directly.
--- Recorded result: no NULL fact foreign keys.
--- ------------------------------------------------------------
+-- B. Check NULL keys, dimension uniqueness, and Unknown Customer.
+-- Expect zero NULL fact keys.
 
 SELECT COUNT(*) AS rows_with_null_dimension_key
 FROM dbo.fact_invoice_line
@@ -60,9 +38,7 @@ WHERE date_key IS NULL
    OR item_key IS NULL
    OR country_key IS NULL;
 
--- A duplicate query returns a row only if the same member occurs
--- more than once. Recorded result: no duplicate groups in any
--- of the four dimensions.
+-- Expect no duplicate groups in any dimension.
 
 SELECT full_date, COUNT(*) AS duplicate_count
 FROM dbo.dim_date
@@ -85,8 +61,7 @@ FROM dbo.dim_country
 GROUP BY country_name
 HAVING COUNT(*) > 1;
 
--- The single Unknown Customer member has customer_key = -1 and
--- customer_id = NULL. Recorded result: one such dimension row.
+-- Expect one Unknown Customer row with key -1 and a NULL source ID.
 
 SELECT customer_key, customer_id
 FROM dbo.dim_customer
@@ -96,8 +71,7 @@ SELECT COUNT(*) AS unknown_customer_member_count
 FROM dbo.dim_customer
 WHERE customer_key = -1 AND customer_id IS NULL;
 
--- Recorded result: 235,150 source rows had no customer_id and
--- 235,150 fact rows mapped to customer_key = -1.
+-- Expect 235,150 missing source IDs and the same number of fact rows mapped to -1.
 
 SELECT COUNT(*) AS source_null_customer_rows
 FROM dbo.cleaned_online_retail
@@ -108,12 +82,7 @@ FROM dbo.fact_invoice_line
 WHERE customer_key = -1;
 
 
--- ------------------------------------------------------------
--- C. Check each foreign key relationship with a LEFT JOIN
---
--- A missing dimension match leaves dimension.key NULL.
--- Recorded result: zero unmatched fact rows for each key.
--- ------------------------------------------------------------
+-- C. Check for fact keys with no match in their dimension. Expect zero for each relationship.
 
 SELECT COUNT(*) AS unmatched_date_rows
 FROM dbo.fact_invoice_line AS f
@@ -136,23 +105,11 @@ LEFT JOIN dbo.dim_country AS d ON d.country_key = f.country_key
 WHERE d.country_key IS NULL;
 
 
--- ------------------------------------------------------------
--- D. Compare measures with the cleaned source
---
--- Run the next two summaries and compare each matching column.
--- Historical values matched between source and fact:
--- rows                 1,033,019
--- signed quantity     10,409,722
--- signed line amount  18,855,330.18
--- return rows             19,100
--- stock-adjustment rows    3,393
--- missing/unknown customer rows 235,150
--- NULL descriptions        4,274
---
--- CONVERT to DECIMAL(21,2) keeps line arithmetic aligned with
--- the stored fact column. SUM of DECIMAL remains exact decimal
--- arithmetic. Signed line amount is not automatically revenue.
--- ------------------------------------------------------------
+-- D. Compare the source and fact totals column by column.
+-- Expect 1,033,019 rows, signed quantity of 10,409,722, and signed line amount of GBP 18,855,330.18.
+-- Expect 19,100 return rows, 3,393 stock adjustments, 235,150 missing or unknown customer rows,
+-- and 4,274 NULL descriptions.
+-- Convert each source line amount to the fact column's DECIMAL(21,2) before summing.
 
 SELECT
     COUNT(*) AS source_rows,
@@ -174,27 +131,17 @@ SELECT
     SUM(CASE WHEN description IS NULL THEN 1 ELSE 0 END) AS null_description_rows
 FROM dbo.fact_invoice_line;
 
--- Recorded result: zero stored line amounts differed from
--- quantity * unit_price.
+-- Expect zero fact rows where line_amount differs from quantity * unit_price.
 
 SELECT COUNT(*) AS incorrect_line_amount_rows
 FROM dbo.fact_invoice_line
 WHERE line_amount <> CONVERT(DECIMAL(21,2), quantity * unit_price);
 
 
--- ------------------------------------------------------------
--- E. Inspect the primary and foreign key metadata
---
--- These are the simple catalog queries used during the project.
--- In sys.foreign_keys, is_disabled = 0 means enabled and
--- is_not_trusted = 0 means trusted. The four named fact FKs
--- passed both checks in the recorded SQL Server results.
---
--- In sys.key_constraints, type = 'PK' identifies a primary key.
--- The recorded results showed is_enforced = 1 for all five PKs.
--- Check the table each PK belongs to; SQL Server generated the
--- original PK names automatically, so exact names can differ.
--- ------------------------------------------------------------
+-- E. Check key metadata for the fact and four dimensions.
+-- Expect all four fact foreign keys enabled (is_disabled = 0) and trusted (is_not_trusted = 0).
+-- In sys.key_constraints, type = 'PK' identifies a primary key. Check all five tables by table ID,
+-- since SQL Server can generate different constraint names.
 
 SELECT *
 FROM sys.foreign_keys;
@@ -202,5 +149,4 @@ FROM sys.foreign_keys;
 SELECT *
 FROM sys.key_constraints;
 
--- This journal records the prior checks. A later run of these
--- SELECTs is a new verification and should be reviewed separately.
+-- These queries list database-wide constraints. Check the results for the five star-schema tables.
